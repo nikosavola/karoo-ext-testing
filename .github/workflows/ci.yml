@@ -234,12 +234,13 @@ jobs:
   sonar:
     name: Sonar
     needs: [lint, test]
+    # A fork PR gets no OIDC token, so the auth step could not run there.
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    env:
-      # A fork PR gets no secret here, so the analysis step is skipped instead of failing.
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      id-token: write
     steps:
       # The SDK install overlaps the checkout and JDK setup; wait before Gradle needs it.
       - name: Set up Android SDK
@@ -274,6 +275,7 @@ jobs:
               merge-multiple: true
       - name: Wait for Android SDK
         wait: sdk
+      # Trades the job's OIDC token for a short-lived SonarQube token, exported as SONAR_TOKEN.
+      - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
       - name: Analyze
-        if: ${{ env.SONAR_TOKEN != '' }}
         run: ./gradlew sonar -x selfTest --no-daemon
